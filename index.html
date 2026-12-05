@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ember</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1d2420;font-family:system-ui;color:#fff}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#pet{position:fixed;left:50%;bottom:16%;width:min(70vw,320px);transform:translateX(-50%);touch-action:none;overflow:visible;-webkit-user-select:none;user-select:none}
+#bar{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center}
+button{font-size:16px;padding:12px 18px;border:0;border-radius:10px;background:#fff;color:#222}
+#msg{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;text-align:center;text-shadow:0 1px 4px #000}
+g,path,ellipse{transform-box:fill-box}
+#all{animation:breathe 3s ease-in-out infinite;transform-origin:50% 100%}
+#tail{animation:wag 2.2s ease-in-out infinite;transform-origin:0 70%}
+.eye{transform-origin:center;animation:blink 4.5s infinite}
+#head{transform-origin:50% 90%;transition:transform .25s}
+.inhale #head{transform:rotate(-12deg) scale(1.08)}
+.sneeze #head{transform:rotate(14deg) translateY(8px)}
+.sneeze #all{animation:jump .7s}
+@keyframes breathe{50%{transform:scale(1.025,.975)}}
+@keyframes wag{50%{transform:rotate(-9deg)}}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+@keyframes jump{35%{transform:translate(14px,-30px)}}
+.spark{position:fixed;width:10px;height:10px;border-radius:50%;pointer-events:none}
+</style></head><body>
+<video id="cam" autoplay playsinline muted></video>
+<div id="msg">Tap Start camera, then tap Ember.</div>
+<svg id="pet" viewBox="380 20 270 280" role="button" aria-label="Ember the dragon">
+<g id="all" stroke="#2f2a18" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<path id="tail" d="M535 245C590 275 630 245 610 205L628 212L615 188L598 208C608 235 580 240 540 218Z" fill="#5f7d3a"/>
+<path d="M475 180L400 125L415 160L395 163L425 180L412 195L470 210Z" fill="#a8432f"/>
+<path d="M535 175L605 115L595 150L620 150L590 172L603 190L540 205Z" fill="#a8432f"/>
+<path d="M470 170C440 200 430 270 475 278C505 287 550 280 555 255C562 220 540 185 525 165Z" fill="#8f3b2a"/>
+<path d="M480 195C460 230 465 265 495 268C525 265 525 220 510 195Z" fill="#b9c27a"/>
+<path d="M470 215Q490 220 512 213M467 232Q490 239 518 230M470 250Q495 257 515 249" fill="none" stroke-width="1.5"/>
+<path d="M465 276l-12 12M478 278v13M535 276l5 13M548 270l14 10" fill="none"/>
+<g id="head">
+<path d="M475 82L450 40L495 70M530 75L565 45L550 92" fill="#e0cf9a"/>
+<path d="M455 100C465 65 530 60 555 95L570 125C575 165 535 180 505 175C475 190 420 175 425 148C428 128 445 130 455 100Z" fill="#5f7d3a"/>
+<path d="M500 70L498 48L512 65L522 46L527 70" fill="#a8432f"/>
+<path d="M535 95Q565 110 566 140Q540 130 535 95" fill="#8f3b2a" stroke="none"/>
+<g class="eye"><ellipse cx="477" cy="112" rx="12" ry="14" fill="#fff3d6"/><circle cx="475" cy="115" r="5" fill="#1b1710"/></g>
+<g class="eye"><ellipse cx="527" cy="108" rx="15" ry="17" fill="#fff3d6"/><circle cx="523" cy="112" r="6" fill="#1b1710"/></g>
+<path d="M462 92L490 98M512 86L545 84M440 145l4 3M458 140l4 2M435 162Q465 172 498 157" fill="none"/>
+<path d="M468 168L473 178L479 168" fill="#fff" stroke-width="1.5"/>
+</g></g></svg>
+<div id="bar"><button id="start">Start camera</button><button id="flip">Flip</button></div>
+<script>
+const $=id=>document.getElementById(id),cam=$('cam'),pet=$('pet'),msg=$('msg');
+let facing='user',stream,taps=0,busy=false;
+async function start(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}});
+    cam.srcObject=stream;cam.style.transform=facing==='user'?'scaleX(-1)':'';
+    msg.textContent='Drag Ember to move. Tap to bother.';$('start').hidden=true;
+  }catch(e){msg.textContent='Camera unavailable. Open over https in Safari and allow camera access.';}
+}
+$('start').onclick=start;
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start();};
+function sparks(){
+  const r=pet.getBoundingClientRect(),x=r.left+r.width*.25,y=r.top+r.height*.5;
+  for(let i=0;i<28;i++){
+    const s=document.createElement('div');s.className='spark';
+    s.style.cssText=`left:${x}px;top:${y}px;background:${['#ffd34d','#ff7a2f','#ff3d2e'][i%3]}`;
+    document.body.appendChild(s);
+    s.animate([{transform:'none',opacity:1},{transform:`translate(${-30-Math.random()*150}px,${Math.random()*160-60}px) scale(.2)`,opacity:0}],{duration:600+Math.random()*500,easing:'ease-out'}).onfinish=()=>s.remove();
+  }
+}
+function poke(){
+  if(busy)return;taps++;
+  if(taps<3){msg.textContent=['Ember pretends not to notice.','Ember’s nose twitches...'][taps-1];return;}
+  busy=true;taps=0;pet.classList.add('inhale');msg.textContent='Ah... ahh...';
+  setTimeout(()=>{pet.classList.replace('inhale','sneeze');msg.textContent='CHOO!';sparks();},900);
+  setTimeout(()=>{pet.classList.remove('sneeze');msg.textContent='Ember looks at you as if you did that.';busy=false;},2100);
+}
+let from,moved;
+pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2,b:innerHeight-r.bottom};moved=false;};
+pet.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;if(Math.hypot(dx,dy)>8)moved=true;if(moved){pet.style.left=from.l+dx+'px';pet.style.bottom=from.b-dy+'px';}};
+pet.onpointerup=()=>{if(from&&!moved)poke();from=null;};
+pet.onpointercancel=()=>from=null;
+</script></body></html>
