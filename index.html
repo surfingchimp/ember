@@ -5,7 +5,7 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#1d2420;font-family:system-ui;color:#fff}
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
-#pet{position:fixed;left:50%;bottom:16%;width:min(70vw,320px);transform:translateX(-50%);touch-action:none;overflow:visible;-webkit-user-select:none;user-select:none}
+#pet{position:fixed;left:50%;bottom:16%;width:var(--size,160px);transform:translateX(-50%);touch-action:none;overflow:visible;-webkit-user-select:none;user-select:none}
 #bar{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center}
 button{font-size:16px;padding:12px 18px;border:0;border-radius:10px;background:#fff;color:#222}
 #msg{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;text-align:center;text-shadow:0 1px 4px #000}
@@ -22,18 +22,35 @@ g,path,ellipse{transform-box:fill-box}
 @keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 @keyframes jump{35%{transform:translate(14px,-30px)}}
 .spark{position:fixed;width:10px;height:10px;border-radius:50%;pointer-events:none}
+.wing{animation:flap 3.4s ease-in-out infinite}
+.wing.l{transform-origin:100% 80%}.wing.r{transform-origin:0 80%;--f:-1}
+@keyframes flap{0%,70%,100%{transform:none}76%,88%{transform:rotate(calc(var(--f,1)*14deg))}82%{transform:none}}
+.walk #all{animation:waddle .5s ease-in-out infinite}
+.walk .foot{animation:step .5s ease-in-out infinite}.walk .foot.b{animation-delay:-.25s}
+@keyframes waddle{0%,50%,100%{transform:rotate(0)}25%{transform:translateY(-7px) rotate(-4deg)}75%{transform:translateY(-7px) rotate(4deg)}}
+@keyframes step{0%,50%,100%{transform:none}25%{transform:translate(-8px,-13px)}}
+.look #head{animation:look 2.4s ease-in-out}
+@keyframes look{25%,40%{transform:rotate(-11deg)}65%,80%{transform:rotate(10deg)}}
+.hop #all{animation:hop .55s ease-out 2}
+@keyframes hop{35%{transform:translateY(-45px) scale(.95,1.08)}75%{transform:scale(1.1,.9)}}
+.flutter .wing{animation:flap .45s linear infinite}
+.flutter #all{animation:hover 2.2s ease-in-out}
+@keyframes hover{30%,70%{transform:translateY(-55px)}50%{transform:translateY(-70px)}}
+.nap #head{transform:rotate(-8deg) translateY(16px);transition:transform 1s}
+.nap .eye{animation:none;transform:scaleY(.1)}
+.nap #all{animation-duration:5s}
 </style></head><body>
 <video id="cam" autoplay playsinline muted></video>
 <div id="msg">Tap Start camera, then tap Ember.</div>
 <svg id="pet" viewBox="380 20 270 280" role="button" aria-label="Ember the dragon">
 <g id="all" stroke="#2f2a18" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
 <path id="tail" d="M535 245C590 275 630 245 610 205L628 212L615 188L598 208C608 235 580 240 540 218Z" fill="#5f7d3a"/>
-<path d="M475 180L400 125L415 160L395 163L425 180L412 195L470 210Z" fill="#a8432f"/>
-<path d="M535 175L605 115L595 150L620 150L590 172L603 190L540 205Z" fill="#a8432f"/>
+<path class="wing l" d="M475 180L400 125L415 160L395 163L425 180L412 195L470 210Z" fill="#a8432f"/>
+<path class="wing r" d="M535 175L605 115L595 150L620 150L590 172L603 190L540 205Z" fill="#a8432f"/>
 <path d="M470 170C440 200 430 270 475 278C505 287 550 280 555 255C562 220 540 185 525 165Z" fill="#8f3b2a"/>
 <path d="M480 195C460 230 465 265 495 268C525 265 525 220 510 195Z" fill="#b9c27a"/>
 <path d="M470 215Q490 220 512 213M467 232Q490 239 518 230M470 250Q495 257 515 249" fill="none" stroke-width="1.5"/>
-<path d="M465 276l-12 12M478 278v13M535 276l5 13M548 270l14 10" fill="none"/>
+<g class="foot a"><ellipse cx="465" cy="277" rx="22" ry="11" fill="#5f7d3a"/></g><g class="foot b"><ellipse cx="532" cy="277" rx="22" ry="11" fill="#5f7d3a"/></g>
 <g id="head">
 <path d="M475 82L450 40L495 70M530 75L565 45L550 92" fill="#e0cf9a"/>
 <path d="M455 100C465 65 530 60 555 95L570 125C575 165 535 180 505 175C475 190 420 175 425 148C428 128 445 130 455 100Z" fill="#5f7d3a"/>
@@ -44,7 +61,7 @@ g,path,ellipse{transform-box:fill-box}
 <path d="M462 92L490 98M512 86L545 84M440 145l4 3M458 140l4 2M435 162Q465 172 498 157" fill="none"/>
 <path d="M468 168L473 178L479 168" fill="#fff" stroke-width="1.5"/>
 </g></g></svg>
-<div id="bar"><button id="start">Start camera</button><button id="flip">Flip</button></div>
+<div id="bar"><button id="start">Start camera</button><button id="flip">Flip</button><button id="small" aria-label="Smaller">−</button><button id="big" aria-label="Bigger">+</button></div>
 <script>
 const $=id=>document.getElementById(id),cam=$('cam'),pet=$('pet'),msg=$('msg');
 let facing='user',stream,taps=0,busy=false;
@@ -59,23 +76,59 @@ async function start(){
 $('start').onclick=start;
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start();};
 function sparks(){
-  const r=pet.getBoundingClientRect(),x=r.left+r.width*.25,y=r.top+r.height*.5;
+  const r=pet.getBoundingClientRect(),x=r.left+r.width*(dir>0?.75:.25),y=r.top+r.height*.5;
   for(let i=0;i<28;i++){
     const s=document.createElement('div');s.className='spark';
     s.style.cssText=`left:${x}px;top:${y}px;background:${['#ffd34d','#ff7a2f','#ff3d2e'][i%3]}`;
     document.body.appendChild(s);
-    s.animate([{transform:'none',opacity:1},{transform:`translate(${-30-Math.random()*150}px,${Math.random()*160-60}px) scale(.2)`,opacity:0}],{duration:600+Math.random()*500,easing:'ease-out'}).onfinish=()=>s.remove();
+    s.animate([{transform:'none',opacity:1},{transform:`translate(${dir*(30+Math.random()*150)}px,${Math.random()*160-60}px) scale(.2)`,opacity:0}],{duration:600+Math.random()*500,easing:'ease-out'}).onfinish=()=>s.remove();
   }
 }
 function poke(){
-  if(busy)return;taps++;
+  if(busy)return;taps++;setMode('idle',3000);
   if(taps<3){msg.textContent=['Ember pretends not to notice.','Ember’s nose twitches...'][taps-1];return;}
   busy=true;taps=0;pet.classList.add('inhale');msg.textContent='Ah... ahh...';
   setTimeout(()=>{pet.classList.replace('inhale','sneeze');msg.textContent='CHOO!';sparks();},900);
-  setTimeout(()=>{pet.classList.remove('sneeze');msg.textContent='Ember looks at you as if you did that.';busy=false;},2100);
+  setTimeout(()=>{pet.classList.remove('sneeze');msg.textContent='Ember looks at you as if you did that.';busy=false;setMode('idle',1500);},2100);
 }
+let size=160;try{size=+localStorage.getItem('size')||160}catch(e){}
+function resize(d){size=Math.min(320,Math.max(80,size+d));pet.style.setProperty('--size',size+'px');try{localStorage.setItem('size',size)}catch(e){}}
+$('small').onclick=()=>resize(-30);$('big').onclick=()=>resize(30);resize(0);
 let from,moved;
-pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2,b:innerHeight-r.bottom};moved=false;};
+let dir=1,mode='idle',until=2000,last=0,zzz=0;
+function face(d){dir=d;pet.style.transform=`translateX(-50%) scaleX(${d>0?-1:1})`;}
+function setMode(m,ms){mode=m;until=performance.now()+ms;pet.classList.remove('walk','look','hop','flutter','nap');if(m!=='idle')pet.classList.add(m);}
+function next(){
+  if(mode!=='idle')return setMode('idle',600+Math.random()*1500);
+  const n=Math.random();
+  if(n<.55){face(Math.random()<.5?-1:1);setMode('walk',1500+Math.random()*3000);}
+  else if(n<.7)setMode('look',2400);
+  else if(n<.8)setMode('hop',1100);
+  else if(n<.9)setMode('flutter',2200);
+  else{setMode('nap',5000);msg.textContent='Ember is having a little nap.';}
+}
+function life(t){
+  const dt=Math.min(50,t-last);last=t;
+  if(!busy&&!from){
+    if(t>until)next();
+    if(mode==='walk'){
+      const r=pet.getBoundingClientRect(),half=r.width/2;let x=r.left+half+dir*dt*.07;
+      if(x>innerWidth-half){x=innerWidth-half;face(-1);}
+      if(x<half){x=half;face(1);}
+      pet.style.left=x+'px';
+    }
+    if(mode==='nap'&&t-zzz>1100){zzz=t;puff();}
+  }
+  requestAnimationFrame(life);
+}
+function puff(){
+  const r=pet.getBoundingClientRect(),z=document.createElement('div');z.textContent='z';z.className='spark';
+  z.style.cssText=`left:${r.left+r.width/2}px;top:${r.top}px;background:none;font-size:22px`;
+  document.body.appendChild(z);
+  z.animate([{opacity:1},{transform:'translate(30px,-60px) scale(1.6)',opacity:0}],{duration:1600}).onfinish=()=>z.remove();
+}
+face(-1);requestAnimationFrame(life);
+pet.onpointerdown=e=>{setMode('idle',3000);pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2,b:innerHeight-r.bottom};moved=false;};
 pet.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;if(Math.hypot(dx,dy)>8)moved=true;if(moved){pet.style.left=from.l+dx+'px';pet.style.bottom=from.b-dy+'px';}};
 pet.onpointerup=()=>{if(from&&!moved)poke();from=null;};
 pet.onpointercancel=()=>from=null;
