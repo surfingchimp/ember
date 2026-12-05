@@ -11,14 +11,17 @@ video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
 button{font-size:15px;padding:11px 13px;border:0;border-radius:10px;background:#fff;color:#222}
 #msg{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;text-align:center;text-shadow:0 1px 4px #000}
 .spark{position:fixed;width:10px;height:10px;border-radius:50%;pointer-events:none}
-#care{position:fixed;left:8px;right:8px;top:calc(max(16px,env(safe-area-inset-top)) + 48px);text-align:center;text-shadow:0 1px 4px #000}
+#care{position:fixed;left:8px;right:8px;top:calc(max(16px,env(safe-area-inset-top)) + 66px);text-align:center;text-shadow:0 1px 4px #000}
 #meter span{display:inline-block;width:140px;height:10px;background:#0008;border-radius:5px;overflow:hidden;margin-left:6px}
 #fill{display:block;height:100%}
 #foods{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
 #foods button{padding:8px 10px;font-size:14px}[hidden]{display:none!important}
+#nest{position:fixed;left:50%;bottom:14%;width:calc(var(--size,200px)*.9);height:calc(var(--size,200px)*.26);transform:translate(calc(-50% + var(--nx,0px)),var(--ny,0px));border-radius:50%;background:repeating-linear-gradient(25deg,#8a6236 0 5px,#5e4022 5px 9px,#a67c46 9px 12px);border:3px solid #3b2814;box-sizing:border-box}
+#loot{position:absolute;left:-8%;right:-8%;bottom:-12px;display:flex;justify-content:center;flex-wrap:wrap-reverse;font-size:calc(var(--size,200px)*.085);line-height:1.1}
 </style></head><body>
 <video id="cam" autoplay playsinline muted></video>
 <div id="msg">Tap Start camera, then tap Ember.</div>
+<div id="nest" role="button" aria-label="Ember’s nest and hoard"><div id="loot"></div></div>
 <canvas id="pet" role="button" aria-label="Ember the dragon"></canvas>
 <div id="care"><div id="meter">Tummy <span><i id="fill"></i></span></div>
 <div id="foods"><button data-food="🌶️">🌶️ Chilli</button><button data-food="🐟">🐟 Fish</button><button data-food="🍰">🍰 Cake</button><button id="ff">⏩ 12h</button><button id="egg" hidden>🥚 New egg</button></div></div>
@@ -38,18 +41,21 @@ async function start(){
 $('start').onclick=start;$('flip').onclick=()=>{unpin();facing=facing==='user'?'environment':'user';start();};
 let q=null,home=null,ox=0,oy=0,listening=false;
 function offset(x,y){ox=x;oy=y;pet.style.setProperty('--ox',x+'px');pet.style.setProperty('--oy',y+'px');}
-function unpin(){home=trip=null;offset(0,0);$('arrow').hidden=true;$('stay').textContent='📍 Stay';$('flip').hidden=false;sure=0;}
+function unpin(){home=trip=null;offset(0,0);nestAt(0,0);$('arrow').hidden=true;$('stay').textContent='📍 Stay';$('flip').hidden=false;sure=0;}
 let sure=0;
 let trip=null,nextTrip=0,base=null;
 const up=new THREE.Vector3(0,1,0);
-function dart(){
-  if(!home||life.fate||['eat','sneeze','nap'].includes(mode))return false;
-  const turn=(Math.random()<.5?-1:1)*(1+Math.random()*1.6);
-  const to=base.clone().setY(Math.max(-.75,Math.min(.35,base.y+(Math.random()-.5)*.35)));
-  const flat=Math.sqrt(1-to.y*to.y),h=new THREE.Vector3(home.x,0,home.z).normalize().applyAxisAngle(up,turn);
-  to.x=h.x*flat;to.z=h.z*flat;
-  trip={from:home.clone(),to,turn,start:performance.now()};
-  setMode('fly',2200);msg.textContent='Whoosh! Where did he go?';return true;
+let atNest=true;
+function dart(goHome){
+  if(!home||trip||life.fate||['eat','sneeze','nap'].includes(mode))return false;
+  const back=goHome??(!atNest&&Math.random()<.5);
+  const flatOf=v=>new THREE.Vector3(v.x,0,v.z).normalize();
+  let to,turn;
+  if(back){to=base.clone();const a=flatOf(home),b=flatOf(base);turn=Math.atan2(a.z*b.x-a.x*b.z,a.dot(b));}
+  else{turn=(Math.random()<.5?-1:1)*(1+Math.random()*1.6);to=base.clone().setY(Math.max(-.75,Math.min(.35,base.y+(Math.random()-.5)*.35)));
+    const flat=Math.sqrt(1-to.y*to.y),h=flatOf(home).applyAxisAngle(up,turn);to.x=h.x*flat;to.z=h.z*flat;}
+  atNest=false;trip={from:home.clone(),to,turn,back,start:performance.now()};pet.style.left='50%';pet.style.bottom='';
+  setMode('fly',2200);msg.textContent=back?'Ember is heading home.':'Whoosh! Where did he go?';return true;
 }
 function travel(t){
   if(home&&!trip&&t>nextTrip)nextTrip=t+(dart()?25000+Math.random()*35000:4000);
@@ -58,7 +64,7 @@ function travel(t){
   const y=trip.from.y+(trip.to.y-trip.from.y)*e,flat=Math.sqrt(1-y*y);
   const h=new THREE.Vector3(trip.from.x,0,trip.from.z).normalize().applyAxisAngle(up,trip.turn*e);
   home.set(h.x*flat,y,h.z*flat);
-  if(k===1)trip=null;
+  if(k===1){if(trip.back){atNest=true;home.copy(base);if(Math.random()<.6){const f=find();msg.textContent=`Ember added ${f} to his hoard.`;show();save();}else msg.textContent='Home sweet nest.';}trip=null;}
 }
 function orient(e){
   if(e.beta==null)return;const d=Math.PI/180;
@@ -74,14 +80,17 @@ $('stay').onclick=async()=>{
   if(facing!=='environment'||!stream){facing='environment';await start();}
   q=null;msg.textContent='Hold still, pointing where Ember should live...';
   setTimeout(()=>{if(!q){msg.textContent='No motion sensor reading. Try this link in Safari.';return;}
-    home=new THREE.Vector3(0,0,-1).applyQuaternion(q);base=home.clone();nextTrip=performance.now()+20000;$('stay').textContent='Unpin';$('flip').hidden=true;msg.textContent='Ember lives here now. Keep an eye on him.';},900);
+    home=new THREE.Vector3(0,0,-1).applyQuaternion(q);base=home.clone();atNest=true;pet.style.left='50%';pet.style.bottom='';nextTrip=performance.now()+20000;$('stay').textContent='Unpin';$('flip').hidden=true;msg.textContent='Ember lives here now. Keep an eye on him.';},900);
 };
+function project(dirv){
+  const v=dirv.clone().applyQuaternion(q.clone().invert()),f=innerHeight/2/Math.tan(32*Math.PI/180),far=innerWidth*3;
+  return v.z<-.2?[f*v.x/-v.z,-f*v.y/-v.z]:[v.x<0?-far:far,0];
+}
+function nestAt(x,y){$('nest').style.setProperty('--nx',x+'px');$('nest').style.setProperty('--ny',y+'px');}
 function anchor(){
   if(!home||!q)return;
-  const v=home.clone().applyQuaternion(q.clone().invert()),f=innerHeight/2/Math.tan(32*Math.PI/180),far=innerWidth*3;
-  let x,y;
-  if(v.z<-.2){x=f*v.x/-v.z;y=-f*v.y/-v.z;}else{x=v.x<0?-far:far;y=0;}
-  offset(x,y);
+  nestAt(...project(base));
+  offset(...project(home));
   const r=pet.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,a=$('arrow');
   const side=cx<0?'left':cx>innerWidth?'right':cy<0?'up':cy>innerHeight?'down':'';
   a.hidden=!side||life.fate==='flown'||life.fate==='dead';
@@ -148,10 +157,13 @@ const tip=mesh(tp,cone,WING,[0,0,-.42],[.24,.4,.07]);tip.rotation.x=-1.57;
 const shadow=new THREE.Mesh(new THREE.CircleGeometry(1,32),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false}));
 shadow.rotation.x=-1.57;dragon.add(shadow);
 
-const HOUR=36e5,fresh=()=>({tummy:80,t:Date.now(),starved:0,fate:'',coax:0});
+const HOUR=36e5,fresh=()=>({hoard:[],forage:0,tummy:80,t:Date.now(),starved:0,fate:'',coax:0});
 let life=fresh();try{life={...life,...JSON.parse(localStorage.getItem('ember-life'))}}catch(e){}
 function save(){try{localStorage.setItem('ember-life',JSON.stringify(life))}catch(e){}}
+const FINDS=['🪙','🪙','🪙','🐚','🐚','🔑','🥄','🧦','🔘','🪶','💍','💎'];
+function find(){const f=FINDS[Math.random()*FINDS.length|0];life.hoard.push(f);if(life.hoard.length>40)life.hoard.shift();return f;}
 function show(){
+  $('loot').textContent=life.hoard.slice(-9).join('');
   $('fill').style.width=life.tummy+'%';$('fill').style.background=life.tummy<30?'#ff5a3d':'#9fd356';
   const f=life.fate;pet.style.visibility=f==='flown'||f==='dead'?'hidden':'visible';
   $('egg').hidden=f!=='dead';document.querySelectorAll('[data-food]').forEach(b=>b.hidden=f==='dead');
@@ -161,6 +173,9 @@ function tick(){
   const h=Math.max(0,(Date.now()-life.t)/HOUR);life.t=Date.now();
   if(!life.fate){
     const empty=life.tummy/(100/24);life.tummy=Math.max(0,life.tummy-h*100/24);
+    life.forage+=Math.max(0,Math.min(h,empty));const got=[];
+    while(life.forage>=3){life.forage-=3;if(got.length<5)got.push(find());}
+    if(got.length)msg.textContent=`While you were away, Ember brought home ${got.join(' ')}`;
     if(life.tummy===0)life.starved+=Math.max(0,h-empty);
     if(life.starved>=48){const n=Math.random();life.fate=n<.45?'sleep':n<.85?'flown':'dead';life.coax=0;msg.textContent=FATES[life.fate];if(life.fate==='sleep')setMode('nap',1e12);}
   }
@@ -177,10 +192,11 @@ function feed(food){
   meal=food;snack.textContent=food;life.tummy=Math.min(100,life.tummy+{'🌶️':18,'🐟':35,'🍰':25}[food]);life.starved=0;setMode('eat',3600);msg.textContent='Nom...';show();save();
 }
 document.querySelectorAll('[data-food]').forEach(b=>b.onclick=()=>feed(b.dataset.food));
+$('nest').onclick=()=>{const n=life.hoard.length;msg.textContent=n?`Ember’s hoard (${n}): ${life.hoard.slice(-20).join(' ')}`:'The nest is empty. Give him time to go hunting.';};
 $('ff').onclick=()=>{life.t-=12*HOUR;tick();};
 $('egg').onclick=()=>{life=fresh();msg.textContent='A new little dragon hatches.';setMode('hop',1300);show();save();};
 let size=200;try{size=+localStorage.getItem('size3d')||200}catch(e){}
-function resize(d){size=Math.min(380,Math.max(110,size+d));pet.style.setProperty('--size',size+'px');R.setSize(size,size,false);try{localStorage.setItem('size3d',size)}catch(e){}}
+function resize(d){size=Math.min(380,Math.max(110,size+d));document.documentElement.style.setProperty('--size',size+'px');R.setSize(size,size,false);try{localStorage.setItem('size3d',size)}catch(e){}}
 $('small').onclick=()=>resize(-30);$('big').onclick=()=>resize(30);resize(0);
 
 let prev='',dir=1,mode='idle',since=0,until=2000,taps=0,from,moved,zzz=0,last=0,blinkAt=2000,glanceAt=0,gx=0,gy=0;
@@ -276,5 +292,5 @@ pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBounding
 pet.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;if(Math.hypot(dx,dy)>8)moved=true;if(moved&&!home){pet.style.left=from.l+dx+'px';pet.style.bottom=from.b-dy+'px';}};
 pet.onpointerup=()=>{if(from&&!moved)poke();from=null;};
 pet.onpointercancel=()=>from=null;
-window.ember={dart,orient,get pinned(){return !!home},setMode,poke,next,feed,get life(){return life},get mode(){return mode}};
+window.ember={tick,dart,orient,get pinned(){return !!home},setMode,poke,next,feed,get life(){return life},get mode(){return mode}};
 </script></body></html>
