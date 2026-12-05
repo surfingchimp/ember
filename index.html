@@ -5,9 +5,10 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#1d2420;font-family:system-ui;color:#fff}
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
-#pet{position:fixed;left:50%;bottom:14%;width:var(--size,200px);height:var(--size,200px);transform:translateX(-50%);touch-action:none;-webkit-user-select:none;user-select:none}
-#bar{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center}
-button{font-size:16px;padding:12px 18px;border:0;border-radius:10px;background:#fff;color:#222}
+#pet{position:fixed;left:50%;bottom:14%;width:var(--size,200px);height:var(--size,200px);transform:translate(calc(-50% + var(--ox,0px)),var(--oy,0px));touch-action:none;-webkit-user-select:none;user-select:none}
+#arrow{position:fixed;top:55%;font-size:18px;background:#000a;padding:10px 12px;border-radius:10px;pointer-events:none}
+#bar{flex-wrap:wrap;padding:0 4px;position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center}
+button{font-size:15px;padding:11px 13px;border:0;border-radius:10px;background:#fff;color:#222}
 #msg{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;text-align:center;text-shadow:0 1px 4px #000}
 .spark{position:fixed;width:10px;height:10px;border-radius:50%;pointer-events:none}
 #care{position:fixed;left:8px;right:8px;top:calc(max(16px,env(safe-area-inset-top)) + 48px);text-align:center;text-shadow:0 1px 4px #000}
@@ -21,7 +22,8 @@ button{font-size:16px;padding:12px 18px;border:0;border-radius:10px;background:#
 <canvas id="pet" role="button" aria-label="Ember the dragon"></canvas>
 <div id="care"><div id="meter">Tummy <span><i id="fill"></i></span></div>
 <div id="foods"><button data-food="🌶️">🌶️ Chilli</button><button data-food="🐟">🐟 Fish</button><button data-food="🍰">🍰 Cake</button><button id="ff">⏩ 12h</button><button id="egg" hidden>🥚 New egg</button></div></div>
-<div id="bar"><button id="start">Start camera</button><button id="flip">Flip</button><button id="small" aria-label="Smaller">−</button><button id="big" aria-label="Bigger">+</button></div>
+<div id="arrow" hidden></div>
+<div id="bar"><button id="stay">📍 Stay</button><button id="start">Start camera</button><button id="flip">Flip</button><button id="small" aria-label="Smaller">−</button><button id="big" aria-label="Bigger">+</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id),cam=$('cam'),pet=$('pet'),msg=$('msg');
@@ -33,7 +35,37 @@ async function start(){
     msg.textContent='Drag Ember to move. Tap to bother.';$('start').hidden=true;
   }catch(e){msg.textContent='Camera unavailable. Open over https in Safari and allow camera access.';}
 }
-$('start').onclick=start;$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start();};
+$('start').onclick=start;$('flip').onclick=()=>{unpin();facing=facing==='user'?'environment':'user';start();};
+let q=null,home=null,ox=0,oy=0,listening=false;
+function offset(x,y){ox=x;oy=y;pet.style.setProperty('--ox',x+'px');pet.style.setProperty('--oy',y+'px');}
+function unpin(){home=null;offset(0,0);$('arrow').hidden=true;$('stay').textContent='📍 Stay';}
+function orient(e){
+  if(e.beta==null)return;const d=Math.PI/180;
+  q=new THREE.Quaternion().setFromEuler(new THREE.Euler(e.beta*d,(e.alpha||0)*d,-(e.gamma||0)*d,'YXZ'));
+  q.multiply(new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2));
+  q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-(screen.orientation?.angle||0)*d));
+}
+$('stay').onclick=async()=>{
+  if(home){unpin();msg.textContent='Ember is following you again.';return;}
+  try{if(window.DeviceOrientationEvent?.requestPermission&&await DeviceOrientationEvent.requestPermission()!=='granted')throw 0;}
+  catch(e){msg.textContent='Motion access was not allowed. Reload the page and try again.';return;}
+  if(!listening){addEventListener('deviceorientation',orient);listening=true;}
+  if(facing!=='environment'||!stream){facing='environment';await start();}
+  q=null;msg.textContent='Hold still, pointing where Ember should live...';
+  setTimeout(()=>{if(!q){msg.textContent='No motion sensor reading. Try this link in Safari.';return;}
+    home=new THREE.Vector3(0,0,-1).applyQuaternion(q);$('stay').textContent='📍 Unpin';msg.textContent='Ember lives here now. Turn away, then find him.';},900);
+};
+function anchor(){
+  if(!home||!q)return;
+  const v=home.clone().applyQuaternion(q.clone().invert()),f=innerHeight/2/Math.tan(32*Math.PI/180),far=innerWidth*3;
+  let x,y;
+  if(v.z<-.2){x=f*v.x/-v.z;y=-f*v.y/-v.z;}else{x=v.x<0?-far:far;y=0;}
+  offset(x,y);
+  const r=pet.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,a=$('arrow');
+  const side=cx<0?'left':cx>innerWidth?'right':cy<0?'up':cy>innerHeight?'down':'';
+  a.hidden=!side||life.fate==='flown'||life.fate==='dead';
+  if(side){a.textContent={left:'👈 Ember',right:'Ember 👉',up:'👆 Ember',down:'👇 Ember'}[side];a.style.left=side==='left'?'8px':side==='right'?'auto':'calc(50% - 50px)';a.style.right=side==='right'?'8px':'auto';}
+}
 
 const R=new THREE.WebGLRenderer({canvas:pet,alpha:true,antialias:true});
 R.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -174,7 +206,7 @@ function frame(t){
   const P={yaw:0,y:0,sq:0,roll:0,hx:Math.sin(s*1.3)*.04,hy:Math.sin(s*.7)*.1,hz:0,jaw:.05,wing:Math.sin(s*2)*.08,legL:0,legR:0,armL:0,armR:0,tw:.16,ts:2,eye:1,brow:0,lean:0};
   if(mode==='walk'){
     const c=Math.sin(s*11);Object.assign(P,{yaw:dir*1.15,y:Math.abs(c)*.13,roll:c*.07,legL:c*.75,legR:-c*.75,armL:-c*.6,armR:c*.6,hx:Math.abs(c)*.1,hy:-dir*.35,tw:.3,ts:11});
-    const r=pet.getBoundingClientRect(),half=r.width/2;let x=r.left+half+dir*dt*.065;
+    const r=pet.getBoundingClientRect(),half=r.width/2;let x=r.left+half-ox+dir*dt*.065;
     if(x>innerWidth-half*.65){x=innerWidth-half*.65;dir=-1;}if(x<half*.65){x=half*.65;dir=1;}pet.style.left=x+'px';
   }else if(mode==='look'){Object.assign(P,{hy:Math.sin(p*2.6)*.85,hz:Math.sin(p*1.7)*.25,brow:.12});}
   else if(mode==='hop'){const c=Math.abs(Math.sin(p*4.8));Object.assign(P,{y:c*.75,sq:(c-.35)*.2,wing:c*.8,armL:-c*1.6,armR:-c*1.6,jaw:c*.45,brow:.12});}
@@ -215,13 +247,13 @@ function frame(t){
   pupils.forEach(q=>{q.position.x+=(gx-q.position.x)*.3;q.position.y+=(gy-q.position.y)*.3;});
   brows.forEach((b,i)=>{b.position.y=.6+g.brow*.5;b.rotation.z=(i?-1:1)*g.brow*2;});
   const sh=Math.max(.4,1-g.y*.35);shadow.scale.set(sh,sh*.8,1);
-  R.render(scene,C);requestAnimationFrame(frame);
+  anchor();R.render(scene,C);requestAnimationFrame(frame);
 }
 tick();setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});if(life.fate){msg.textContent=FATES[life.fate];if(life.fate==='sleep')setMode('nap',1e12);}
 requestAnimationFrame(frame);
-pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2,b:innerHeight-r.bottom};moved=false;if(!['sneeze','eat'].includes(mode)&&!life.fate)setMode('idle',3000);};
+pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2-ox,b:innerHeight-r.bottom+oy};moved=false;if(!['sneeze','eat'].includes(mode)&&!life.fate)setMode('idle',3000);};
 pet.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;if(Math.hypot(dx,dy)>8)moved=true;if(moved){pet.style.left=from.l+dx+'px';pet.style.bottom=from.b-dy+'px';}};
 pet.onpointerup=()=>{if(from&&!moved)poke();from=null;};
 pet.onpointercancel=()=>from=null;
-window.ember={setMode,poke,next,feed,get life(){return life},get mode(){return mode}};
+window.ember={orient,get pinned(){return !!home},setMode,poke,next,feed,get life(){return life},get mode(){return mode}};
 </script></body></html>
