@@ -38,7 +38,28 @@ async function start(){
 $('start').onclick=start;$('flip').onclick=()=>{unpin();facing=facing==='user'?'environment':'user';start();};
 let q=null,home=null,ox=0,oy=0,listening=false;
 function offset(x,y){ox=x;oy=y;pet.style.setProperty('--ox',x+'px');pet.style.setProperty('--oy',y+'px');}
-function unpin(){home=null;offset(0,0);$('arrow').hidden=true;$('stay').textContent='📍 Stay';}
+function unpin(){home=trip=null;offset(0,0);$('arrow').hidden=true;$('stay').textContent='📍 Stay';$('flip').hidden=false;sure=0;}
+let sure=0;
+let trip=null,nextTrip=0,base=null;
+const up=new THREE.Vector3(0,1,0);
+function dart(){
+  if(!home||life.fate||['eat','sneeze','nap'].includes(mode))return false;
+  const turn=(Math.random()<.5?-1:1)*(1+Math.random()*1.6);
+  const to=base.clone().setY(Math.max(-.75,Math.min(.35,base.y+(Math.random()-.5)*.35)));
+  const flat=Math.sqrt(1-to.y*to.y),h=new THREE.Vector3(home.x,0,home.z).normalize().applyAxisAngle(up,turn);
+  to.x=h.x*flat;to.z=h.z*flat;
+  trip={from:home.clone(),to,turn,start:performance.now()};
+  setMode('fly',2200);msg.textContent='Whoosh! Where did he go?';return true;
+}
+function travel(t){
+  if(home&&!trip&&t>nextTrip)nextTrip=t+(dart()?25000+Math.random()*35000:4000);
+  if(!trip)return;
+  const k=Math.min(1,Math.max(0,(t-trip.start-450)/1300)),e=k*k*(3-2*k);
+  const y=trip.from.y+(trip.to.y-trip.from.y)*e,flat=Math.sqrt(1-y*y);
+  const h=new THREE.Vector3(trip.from.x,0,trip.from.z).normalize().applyAxisAngle(up,trip.turn*e);
+  home.set(h.x*flat,y,h.z*flat);
+  if(k===1)trip=null;
+}
 function orient(e){
   if(e.beta==null)return;const d=Math.PI/180;
   q=new THREE.Quaternion().setFromEuler(new THREE.Euler(e.beta*d,(e.alpha||0)*d,-(e.gamma||0)*d,'YXZ'));
@@ -46,14 +67,14 @@ function orient(e){
   q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-(screen.orientation?.angle||0)*d));
 }
 $('stay').onclick=async()=>{
-  if(home){unpin();msg.textContent='Ember is following you again.';return;}
+  if(home){if(Date.now()-sure<4000){unpin();msg.textContent='Ember is unpinned. You can move him again.';}else{sure=Date.now();msg.textContent='Tap Unpin again to move his home.';$('stay').textContent='Confirm unpin';setTimeout(()=>{if(home)$('stay').textContent='Unpin';},4000);}return;}
   try{if(window.DeviceOrientationEvent?.requestPermission&&await DeviceOrientationEvent.requestPermission()!=='granted')throw 0;}
   catch(e){msg.textContent='Motion access was not allowed. Reload the page and try again.';return;}
   if(!listening){addEventListener('deviceorientation',orient);listening=true;}
   if(facing!=='environment'||!stream){facing='environment';await start();}
   q=null;msg.textContent='Hold still, pointing where Ember should live...';
   setTimeout(()=>{if(!q){msg.textContent='No motion sensor reading. Try this link in Safari.';return;}
-    home=new THREE.Vector3(0,0,-1).applyQuaternion(q);$('stay').textContent='📍 Unpin';msg.textContent='Ember lives here now. Turn away, then find him.';},900);
+    home=new THREE.Vector3(0,0,-1).applyQuaternion(q);base=home.clone();nextTrip=performance.now()+20000;$('stay').textContent='Unpin';$('flip').hidden=true;msg.textContent='Ember lives here now. Keep an eye on him.';},900);
 };
 function anchor(){
   if(!home||!q)return;
@@ -247,13 +268,13 @@ function frame(t){
   pupils.forEach(q=>{q.position.x+=(gx-q.position.x)*.3;q.position.y+=(gy-q.position.y)*.3;});
   brows.forEach((b,i)=>{b.position.y=.6+g.brow*.5;b.rotation.z=(i?-1:1)*g.brow*2;});
   const sh=Math.max(.4,1-g.y*.35);shadow.scale.set(sh,sh*.8,1);
-  anchor();R.render(scene,C);requestAnimationFrame(frame);
+  travel(t);anchor();R.render(scene,C);requestAnimationFrame(frame);
 }
 tick();setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});if(life.fate){msg.textContent=FATES[life.fate];if(life.fate==='sleep')setMode('nap',1e12);}
 requestAnimationFrame(frame);
 pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2-ox,b:innerHeight-r.bottom+oy};moved=false;if(!['sneeze','eat'].includes(mode)&&!life.fate)setMode('idle',3000);};
-pet.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;if(Math.hypot(dx,dy)>8)moved=true;if(moved){pet.style.left=from.l+dx+'px';pet.style.bottom=from.b-dy+'px';}};
+pet.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;if(Math.hypot(dx,dy)>8)moved=true;if(moved&&!home){pet.style.left=from.l+dx+'px';pet.style.bottom=from.b-dy+'px';}};
 pet.onpointerup=()=>{if(from&&!moved)poke();from=null;};
 pet.onpointercancel=()=>from=null;
-window.ember={orient,get pinned(){return !!home},setMode,poke,next,feed,get life(){return life},get mode(){return mode}};
+window.ember={dart,orient,get pinned(){return !!home},setMode,poke,next,feed,get life(){return life},get mode(){return mode}};
 </script></body></html>
