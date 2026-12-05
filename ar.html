@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ember floor test</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1d2420;color:#fff;font-family:system-ui}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#msg{position:fixed;top:max(16px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;text-shadow:0 1px 4px #000}
+#bar{position:fixed;left:0;right:0;bottom:40px;display:flex;gap:10px;justify-content:center}
+button{font-size:16px;padding:12px 16px;border:0;border-radius:10px;background:#fff;color:#222}
+#credit{position:fixed;bottom:8px;left:0;right:0;text-align:center;font-size:11px;color:#fff;text-shadow:0 1px 3px #000}
+[hidden]{display:none}
+</style></head><body>
+<canvas id="view"></canvas>
+<div id="msg">Loading tracking...</div>
+<div id="bar"><button id="go" disabled>Start floor test</button><button id="reset" hidden>Reset tracking</button></div>
+<a id="credit" href="https://github.com/8thwall/engine/blob/main/LICENSE">Tracking by 8th Wall engine, © Niantic Spatial. Licence</a>
+<script src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js" async crossorigin="anonymous" data-preload-chunks="slam"></script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+window.THREE=THREE;
+const $=id=>document.getElementById(id),msg=$('msg'),canvas=$('view');
+const say=t=>msg.textContent=t;
+const world=new THREE.Group();world.visible=false;
+const grad=new THREE.DataTexture(new Uint8Array([90,170,255]),3,1,THREE.RedFormat);grad.needsUpdate=true;
+const toon=c=>new THREE.MeshToonMaterial({color:c,gradientMap:grad,side:THREE.DoubleSide});
+const GREEN=toon(0x668a3c),RED=toon(0xa23f2c),WING=toon(0xbd5336),BELLY=toon(0xc9d083),HORN=toon(0xeadba6),WHITE=toon(0xfff3d6),DARK=new THREE.MeshBasicMaterial({color:0x1b1710}),INK=new THREE.MeshBasicMaterial({color:0x2f2a18,side:THREE.BackSide});
+const group=(p,x=0,y=0,z=0)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g;};
+function mesh(p,geo,mat,pos=[0,0,0],sc=[1,1,1],ink=true){
+  const m=new THREE.Mesh(geo,mat);m.position.set(...pos);m.scale.set(...sc);p.add(m);
+  if(ink){const o=new THREE.Mesh(geo,INK);const w=.035;o.scale.set(1+w/Math.max(sc[0],.15),1+w/Math.max(sc[1],.15),1+w/Math.max(sc[2],.15));m.add(o);}
+  return m;
+}
+const ball=new THREE.SphereGeometry(1,24,18),cone=new THREE.ConeGeometry(1,1,10);
+const dragon=group(world),root=group(dragon),flipper=group(root,0,1.4,0),inner=group(flipper,0,-1.4,0),body=group(inner,0,1,0);let spin=0;
+mesh(body,ball,RED,[0,0,0],[.72,.85,.65]);
+mesh(body,ball,BELLY,[0,-.08,.27],[.5,.65,.48],false);
+for(let i=0;i<4;i++)mesh(body,cone,HORN,[0,.55-i*.32,-.6-(i%3?.06:0)],[.1,.25,.1]).rotation.x=-1.4;
+const neck=group(body,0,.72,.08),head=group(neck,0,.45,.05);
+mesh(head,ball,GREEN,[0,.12,0],[.7,.6,.62]);
+mesh(head,ball,GREEN,[0,-.02,.58],[.44,.26,.45]);
+for(const x of[-.16,.16])mesh(head,ball,DARK,[x,.1,.99],[.05,.04,.03],false);
+const jaw=group(head,0,-.17,.2);
+mesh(jaw,ball,BELLY,[0,-.07,.34],[.37,.12,.43]);
+mesh(jaw,ball,DARK,[0,.015,.34],[.28,.06,.34],false);
+for(const x of[-.2,.2])mesh(jaw,cone,WHITE,[x,.09,.66],[.05,.14,.05],false);
+const mouth=group(head,0,-.18,1.05),eyes=[],pupils=[],lids=[],brows=[];
+for(const k of[-1,1]){
+  const e=group(head,k*.31,.31,.46);eyes.push(e);
+  mesh(e,ball,WHITE,[0,0,0],[.22,.25,.18]);
+  const pu=group(e,0,0,.17);pupils.push(pu);
+  mesh(pu,ball,DARK,[0,0,0],[.095,.12,.05],false);mesh(pu,ball,WHITE,[.035,.045,.05],[.03,.03,.02],false);
+  brows.push(mesh(head,ball,RED,[k*.31,.6,.52],[.22,.045,.08],false));
+  const h=mesh(head,cone,HORN,[k*.42,.76,-.08],[.15,.55,.15]);h.rotation.set(-.35,0,-k*.45);
+  const ear=mesh(head,cone,WING,[k*.74,.18,-.1],[.16,.45,.06]);ear.rotation.z=-k*1.35;
+}
+const wings=[];
+for(const k of[-1,1]){
+  const w=group(body,k*.38,.35,-.48);wings.push(w);
+  const sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(.5,.85);sh.lineTo(1.45,1);sh.quadraticCurveTo(1.1,.6,1.25,.25);sh.quadraticCurveTo(.9,.35,.8,-.15);sh.quadraticCurveTo(.45,.1,0,-.3);
+  const geo=new THREE.ShapeGeometry(sh);const m=new THREE.Mesh(geo,WING);m.scale.x=k;w.add(m);
+  const line=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(sh.getPoints()),new THREE.LineBasicMaterial({color:0x2f2a18}));m.add(line);
+  const bone=mesh(w,cone,RED,[k*.26,.43,.02],[.07,1,.07]);bone.rotation.z=-k*.53;
+}
+const arms=[],legs=[];
+for(const k of[-1,1]){
+  const a=group(body,k*.57,.2,.3);arms.push(a);
+  mesh(a,ball,GREEN,[k*.07,-.22,.08],[.15,.3,.16]);mesh(a,ball,GREEN,[k*.08,-.46,.2],[.15,.12,.17]);
+  const l=group(inner,k*.42,.55,0);legs.push(l);
+  mesh(l,ball,RED,[k*.12,-.08,0],[.27,.34,.32]);mesh(l,ball,GREEN,[k*.14,-.4,.22],[.27,.15,.42]);
+  for(const t of[-.13,0,.13])mesh(l,cone,HORN,[k*.14+t,-.43,.63],[.045,.14,.045],false).rotation.x=1.6;
+}
+const tail=[];let tp=group(body,0,-.55,-.45);
+for(let i=0;i<9;i++){const g=group(tp,0,i?.0:0,i?-.23:0);const r=.29-i*.025;mesh(g,ball,GREEN,[0,0,-.1],[r,r,.24]);tail.push(g);tp=g;}
+const tip=mesh(tp,cone,WING,[0,0,-.42],[.24,.4,.07]);tip.rotation.x=-1.57;
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(1,32),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false}));
+shadow.rotation.x=-1.57;dragon.add(shadow);
+
+
+const nest=group(world);
+for(let i=0;i<4;i++){const t=new THREE.Mesh(new THREE.TorusGeometry(1.35-i*.1,.17,8,32),toon([0x8a6236,0x6b4a28,0xa67c46,0x75522d][i]));t.rotation.set(Math.PI/2+(i%2?.04:-.03),0,i);t.position.y=.14+i*.07;nest.add(t);}
+dragon.position.y=.15;
+let cam,placed=false,tracking='';
+const clock=()=>performance.now()/1000;
+function animate(){
+  const s=clock(),br=Math.sin(s*2.4)*.03,hop=Math.max(0,Math.sin(s*.9)-.9)*7;
+  body.scale.set(1-br*.5,1+br,1);root.position.y=hop;
+  wings.forEach((w,i)=>{const k=i?1:-1,f=Math.sin(s*(hop?18:2))*(hop?.6:.1);w.rotation.set(0,k*(.35-f),k*f*.5);});
+  tail.forEach((t,i)=>{t.rotation.y=Math.sin(s*2.2-i*.6)*.18;t.rotation.x=i<2?-.08:.09;});
+  eyes.forEach(e=>e.scale.y=s%4<.14?.1:1);
+  if(cam){const dx=cam.position.x-world.position.x,dz=cam.position.z-world.position.z,to=Math.atan2(dx,dz)-dragon.rotation.y,d=Math.atan2(Math.sin(to),Math.cos(to));
+    if(Math.abs(d)>1.1)dragon.rotation.y+=d*.03;head.rotation.y+=(Math.max(-.9,Math.min(.9,d))-head.rotation.y)*.08;}
+}
+function place(x,y){
+  const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam);
+  const p=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());
+  if(!p){say('Tap on the floor, below the horizon.');return;}
+  world.position.copy(p);world.visible=true;placed=true;dragon.rotation.y=Math.atan2(cam.position.x-p.x,cam.position.z-p.z);
+  say('Nest placed. Walk round it, lift the phone, look away and come back.');
+}
+const ember={name:'ember',
+  onStart:()=>{
+    const x=XR8.Threejs.xrScene();cam=x.camera;
+    x.scene.add(world,new THREE.HemisphereLight(0xfff4df,0x403528,1.6));
+    const sun=new THREE.DirectionalLight(0xffffff,1.8);sun.position.set(3,8,5);x.scene.add(sun);
+    cam.position.set(0,10,0);
+    XR8.XrController.updateCameraProjectionMatrix({origin:cam.position,facing:cam.quaternion});
+    canvas.addEventListener('touchstart',e=>{if(e.touches.length===1)place(e.touches[0].clientX,e.touches[0].clientY);});
+    $('go').hidden=true;$('reset').hidden=false;
+    say('Point at the floor, move the phone slowly side to side, then tap the floor.');
+  },
+  onUpdate:({processCpuResult})=>{
+    animate();const t=processCpuResult.reality?.trackingStatus;
+    if(t&&t!==tracking){tracking=t;if(placed&&t!=='NORMAL')say('Tracking is struggling. Move slowly and point at something with detail.');}
+  },
+  onCameraStatusChange:({status})=>{if(status==='failed')say('Camera failed. Close the tab, reopen in Safari and allow access.');},
+  onException:e=>say('Tracking error: '+(e?.message||e))
+};
+function size(){canvas.width=innerWidth*Math.min(devicePixelRatio,2);canvas.height=innerHeight*Math.min(devicePixelRatio,2);}
+$('go').onclick=async()=>{
+  try{for(const E of[window.DeviceMotionEvent,window.DeviceOrientationEvent])if(E?.requestPermission&&await E.requestPermission()!=='granted')throw 0;}
+  catch(e){say('Motion access was not allowed. Close the tab, reopen in Safari and tap Allow.');return;}
+  $('go').disabled=true;say('Starting camera...');size();
+  try{
+    XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(),XR8.Threejs.pipelineModule(),XR8.XrController.pipelineModule(),ember]);
+    XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY});
+  }catch(e){say('Could not start: '+e.message);}
+};
+$('reset').onclick=()=>{world.visible=placed=false;XR8.XrController.recenter();say('Reset. Move slowly, then tap the floor.');};
+const ready=()=>{$('go').disabled=false;say('Ready. Stand in a well-lit room and tap Start.');};
+window.XR8?ready():addEventListener('xrloaded',ready);
+setTimeout(()=>{if(!window.XR8)say('Tracking engine did not load. Check your connection and reload.');},20000);
+window.test={get placed(){return placed},place:()=>place(innerWidth/2,innerHeight*.7),world};
+</script></body></html>
