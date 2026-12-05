@@ -10,10 +10,17 @@ video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
 button{font-size:16px;padding:12px 18px;border:0;border-radius:10px;background:#fff;color:#222}
 #msg{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;text-align:center;text-shadow:0 1px 4px #000}
 .spark{position:fixed;width:10px;height:10px;border-radius:50%;pointer-events:none}
+#care{position:fixed;left:8px;right:8px;top:calc(max(16px,env(safe-area-inset-top)) + 48px);text-align:center;text-shadow:0 1px 4px #000}
+#meter span{display:inline-block;width:140px;height:10px;background:#0008;border-radius:5px;overflow:hidden;margin-left:6px}
+#fill{display:block;height:100%}
+#foods{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+#foods button{padding:8px 10px;font-size:14px}[hidden]{display:none!important}
 </style></head><body>
 <video id="cam" autoplay playsinline muted></video>
 <div id="msg">Tap Start camera, then tap Ember.</div>
 <canvas id="pet" role="button" aria-label="Ember the dragon"></canvas>
+<div id="care"><div id="meter">Tummy <span><i id="fill"></i></span></div>
+<div id="foods"><button data-food="🌶️">🌶️ Chilli</button><button data-food="🐟">🐟 Fish</button><button data-food="🍰">🍰 Cake</button><button id="ff">⏩ 12h</button><button id="egg" hidden>🥚 New egg</button></div></div>
 <div id="bar"><button id="start">Start camera</button><button id="flip">Flip</button><button id="small" aria-label="Smaller">−</button><button id="big" aria-label="Bigger">+</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -44,7 +51,7 @@ function mesh(p,geo,mat,pos=[0,0,0],sc=[1,1,1],ink=true){
   return m;
 }
 const ball=new THREE.SphereGeometry(1,24,18),cone=new THREE.ConeGeometry(1,1,10);
-const dragon=group(scene),root=group(dragon),body=group(root,0,1,0);
+const dragon=group(scene),root=group(dragon),flipper=group(root,0,1.4,0),inner=group(flipper,0,-1.4,0),body=group(inner,0,1,0);let spin=0;
 mesh(body,ball,RED,[0,0,0],[.72,.85,.65]);
 mesh(body,ball,BELLY,[0,-.08,.27],[.5,.65,.48],false);
 for(let i=0;i<4;i++)mesh(body,cone,HORN,[0,.55-i*.32,-.6-(i%3?.06:0)],[.1,.25,.1]).rotation.x=-1.4;
@@ -78,7 +85,7 @@ const arms=[],legs=[];
 for(const k of[-1,1]){
   const a=group(body,k*.57,.2,.3);arms.push(a);
   mesh(a,ball,GREEN,[k*.07,-.22,.08],[.15,.3,.16]);mesh(a,ball,GREEN,[k*.08,-.46,.2],[.15,.12,.17]);
-  const l=group(root,k*.42,.55,0);legs.push(l);
+  const l=group(inner,k*.42,.55,0);legs.push(l);
   mesh(l,ball,RED,[k*.12,-.08,0],[.27,.34,.32]);mesh(l,ball,GREEN,[k*.14,-.4,.22],[.27,.15,.42]);
   for(const t of[-.13,0,.13])mesh(l,cone,HORN,[k*.14+t,-.43,.63],[.045,.14,.045],false).rotation.x=1.6;
 }
@@ -88,24 +95,61 @@ const tip=mesh(tp,cone,WING,[0,0,-.42],[.24,.4,.07]);tip.rotation.x=-1.57;
 const shadow=new THREE.Mesh(new THREE.CircleGeometry(1,32),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false}));
 shadow.rotation.x=-1.57;dragon.add(shadow);
 
+const HOUR=36e5,fresh=()=>({tummy:80,t:Date.now(),starved:0,fate:'',coax:0});
+let life=fresh();try{life={...life,...JSON.parse(localStorage.getItem('ember-life'))}}catch(e){}
+function save(){try{localStorage.setItem('ember-life',JSON.stringify(life))}catch(e){}}
+function show(){
+  $('fill').style.width=life.tummy+'%';$('fill').style.background=life.tummy<30?'#ff5a3d':'#9fd356';
+  const f=life.fate;pet.style.visibility=f==='flown'||f==='dead'?'hidden':'visible';
+  $('egg').hidden=f!=='dead';document.querySelectorAll('[data-food]').forEach(b=>b.hidden=f==='dead');
+}
+const FATES={sleep:'Ember is hibernating. Try tapping him, gently, a few times.',flown:'Ember has flown off to find dinner. Leave food out to coax him back.',dead:'Ember has died. He went too long without food.'};
+function tick(){
+  const h=Math.max(0,(Date.now()-life.t)/HOUR);life.t=Date.now();
+  if(!life.fate){
+    const empty=life.tummy/(100/24);life.tummy=Math.max(0,life.tummy-h*100/24);
+    if(life.tummy===0)life.starved+=Math.max(0,h-empty);
+    if(life.starved>=48){const n=Math.random();life.fate=n<.45?'sleep':n<.85?'flown':'dead';life.coax=0;msg.textContent=FATES[life.fate];if(life.fate==='sleep')setMode('nap',1e12);}
+  }
+  show();save();
+}
+function wake(line){life.fate='';life.starved=0;life.tummy=Math.max(life.tummy,25);msg.textContent=line;setMode('hop',1300);show();save();}
+let meal='';const snack=toy('');snack.style.fontSize='30px';
+function feed(food){
+  tick();
+  if(life.fate==='flown'){if(++life.coax>=3)wake('Ember swoops back, pretending he was never gone.');else{msg.textContent=['You leave it out. Nothing yet...','A shadow circles overhead...'][life.coax-1];save();}return;}
+  if(life.fate==='sleep'){msg.textContent='His nose twitches, but he sleeps on. Try tapping.';return;}
+  if(life.fate||mode==='eat'||mode==='sneeze')return;
+  if(life.tummy>92){setMode('sulk',3200);msg.textContent='Ember is far too full, thank you.';return;}
+  meal=food;snack.textContent=food;life.tummy=Math.min(100,life.tummy+{'🌶️':18,'🐟':35,'🍰':25}[food]);life.starved=0;setMode('eat',3600);msg.textContent='Nom...';show();save();
+}
+document.querySelectorAll('[data-food]').forEach(b=>b.onclick=()=>feed(b.dataset.food));
+$('ff').onclick=()=>{life.t-=12*HOUR;tick();};
+$('egg').onclick=()=>{life=fresh();msg.textContent='A new little dragon hatches.';setMode('hop',1300);show();save();};
 let size=200;try{size=+localStorage.getItem('size3d')||200}catch(e){}
 function resize(d){size=Math.min(380,Math.max(110,size+d));pet.style.setProperty('--size',size+'px');R.setSize(size,size,false);try{localStorage.setItem('size3d',size)}catch(e){}}
 $('small').onclick=()=>resize(-30);$('big').onclick=()=>resize(30);resize(0);
 
-let dir=1,mode='idle',since=0,until=2000,taps=0,from,moved,zzz=0,last=0,blinkAt=2000,glanceAt=0,gx=0,gy=0;
+let prev='',dir=1,mode='idle',since=0,until=2000,taps=0,from,moved,zzz=0,last=0,blinkAt=2000,glanceAt=0,gx=0,gy=0;
 const now=()=>performance.now();
 function setMode(m,ms){mode=m;since=now();until=since+ms;}
 function next(){
+  if(mode==='eat'&&!life.fate){msg.textContent={'🌶️':'Worth it.','🐟':'Delicious. A satisfied rumble.','🍰':'Cake! Best day ever.'}[meal];if(meal==='🍰'){setMode('dance',4200);return;}}
+  if(life.fate){setMode(life.fate==='sleep'?'nap':'idle',life.fate==='sleep'?1e12:2000);return;}
+  if(life.tummy<30&&mode==='idle'&&Math.random()<.4){setMode('sulk',3200);msg.textContent='Ember is hungry and wants you to know it.';return;}
   if(mode!=='idle')return setMode('idle',900+Math.random()*1800);
-  const n=Math.random();
-  if(n<.4){dir=Math.random()<.5?-1:1;setMode('walk',1800+Math.random()*2800);}
-  else if(n<.5)setMode('look',2800);
-  else if(n<.6)setMode('hop',1300);
-  else if(n<.72)setMode('fly',3200);
-  else if(n<.82)setMode('chase',2600);
-  else if(n<.92)setMode('roar',1800);
-  else{setMode('nap',6000);msg.textContent='Ember is having a little nap.';}
+  const acts=[['walk',2000,8],['look',2800,2],['hop',1300,2],['fly',3200,2],['chase',2600,1],['roar',1800,1],['nap',6000,1],['dance',4200,2],['scratch',2600,2],['stretch',2800,1],['flip',1300,1],['bug',4500,2],['coin',4500,2],['sulk',3200,1]].filter(a=>a[0]!==prev);
+  let n=Math.random()*acts.reduce((t,a)=>t+a[2],0);const [m,ms]=acts.find(a=>(n-=a[2])<=0);
+  if(m==='walk')dir=Math.random()<.5?-1:1;
+  prev=m;setMode(m,m==='walk'?ms+Math.random()*2500:ms);
+  const lines={nap:'Ember is having a little nap.',dance:'Ember thinks nobody is watching.',scratch:'Itchy.',stretch:'Big stretch...',flip:'Show-off.',bug:'A firefly!',coin:'Ooh. Shiny.',sulk:'Ember is being dramatic.',roar:'Tiny roar incoming...'};
+  msg.textContent=lines[m]||'';
 }
+function toy(emoji){const el=document.createElement('div');el.className='spark';el.textContent=emoji;el.style.cssText='width:auto;height:auto;background:none;display:none';document.body.appendChild(el);return el;}
+const bug=toy(''),coin=toy('');
+bug.style.cssText+=';width:9px;height:9px;border-radius:50%;background:#f4ff8a;box-shadow:0 0 12px 5px #d8ff4a';
+coin.style.cssText+=';width:22px;height:22px;border-radius:50%;background:#ffd34d;border:3px solid #b8860b;box-sizing:border-box';
+function place(el,x,y){const r=pet.getBoundingClientRect();el.style.display='block';el.style.left=r.left+r.width*x+'px';el.style.top=r.top+r.height*y+'px';}
 function particle(text,css,frames,ms){
   const v=mouth.getWorldPosition(new THREE.Vector3()).project(C),r=pet.getBoundingClientRect();
   const el=document.createElement('div');el.className='spark';el.textContent=text;
@@ -117,6 +161,8 @@ function sparks(n,spread){
   for(let i=0;i<n;i++)particle('',`background:${['#ffd34d','#ff7a2f','#ff3d2e'][i%3]}`,[{opacity:1},{transform:`translate(${side*spread+(Math.random()-.5)*spread}px,${Math.random()*spread*.8-spread*.2}px) scale(.2)`,opacity:0}],600+Math.random()*600);
 }
 function poke(){
+  if(life.fate==='sleep'){if(++life.coax>=3)wake('Ember wakes up, grumpy and peckish.');else{msg.textContent='He mumbles in his sleep...';save();}return;}
+  if(life.fate||mode==='eat')return;
   if(mode==='sneeze')return;taps++;
   if(taps<3){setMode('look',1500);msg.textContent=['Ember pretends not to notice.','Ember’s nose twitches...'][taps-1];return;}
   taps=0;setMode('sneeze',2600);msg.textContent='Ah... ahh...';
@@ -124,7 +170,7 @@ function poke(){
 const goal={};let sneezed=false;
 function frame(t){
   const dt=Math.min(50,t-last||16);last=t;const s=t/1000,p=(t-since)/1000;
-  if(!from&&t>until){if(mode==='sneeze')msg.textContent='Ember looks at you as if you did that.';next();}
+  if(t>until&&(!from||mode==='eat')){if(mode==='sneeze')msg.textContent='Ember looks at you as if you did that.';next();}
   const P={yaw:0,y:0,sq:0,roll:0,hx:Math.sin(s*1.3)*.04,hy:Math.sin(s*.7)*.1,hz:0,jaw:.05,wing:Math.sin(s*2)*.08,legL:0,legR:0,armL:0,armR:0,tw:.16,ts:2,eye:1,brow:0,lean:0};
   if(mode==='walk'){
     const c=Math.sin(s*11);Object.assign(P,{yaw:dir*1.15,y:Math.abs(c)*.13,roll:c*.07,legL:c*.75,legR:-c*.75,armL:-c*.6,armR:c*.6,hx:Math.abs(c)*.1,hy:-dir*.35,tw:.3,ts:11});
@@ -134,18 +180,30 @@ function frame(t){
   else if(mode==='hop'){const c=Math.abs(Math.sin(p*4.8));Object.assign(P,{y:c*.75,sq:(c-.35)*.2,wing:c*.8,armL:-c*1.6,armR:-c*1.6,jaw:c*.45,brow:.12});}
   else if(mode==='fly'){const up=Math.min(1,p*1.6,(until-t)/500),f=Math.sin(s*17);Object.assign(P,{y:up*(1+Math.sin(s*4)*.15),wing:f*.85,legL:.5,legR:.5,armL:-.5,armR:-.5,yaw:Math.sin(p*1.9)*.8,lean:.2,tw:.25,ts:5});}
   else if(mode==='chase'){const c=Math.sin(s*14);Object.assign(P,{yaw:p*5.5,hy:-.8,hx:.25,y:Math.abs(c)*.1,legL:c*.6,legR:-c*.6,tw:.34,ts:3,jaw:.3});}
-  else if(mode==='roar'){const on=p>.5&&p<1.4;Object.assign(P,{hx:on?-.45:.25,jaw:on?.75:0,wing:on?.7+Math.sin(s*30)*.1:-.2,armL:on?-1.8:0,armR:on?-1.8:0,brow:-.1,sq:on?.08:-.08});if(on&&Math.random()<.35)sparks(1,70);if(p<.1)msg.textContent='Tiny roar incoming...';}
+  else if(mode==='roar'){const on=p>.5&&p<1.4;Object.assign(P,{hx:on?-.45:.25,jaw:on?.75:0,wing:on?.7+Math.sin(s*30)*.1:-.2,armL:on?-1.8:0,armR:on?-1.8:0,brow:-.1,sq:on?.08:-.08});if(on&&Math.random()<.35)sparks(1,70);}
   else if(mode==='nap'){Object.assign(P,{y:-.2,sq:-.12+Math.sin(s*1.6)*.03,hx:.45,hz:.35,eye:.08,wing:-.35,legL:-.5,legR:-.5,tw:.03,ts:1});if(t-zzz>1100){zzz=t;particle('z','background:none;font-size:22px',[{opacity:1},{transform:'translate(30px,-60px) scale(1.6)',opacity:0}],1600);}}
   else if(mode==='sneeze'){
     if(p<1){Object.assign(P,{hx:-.55*p,jaw:.55*p,eye:1-p*.8,sq:p*.15,wing:p*.5,brow:.15});sneezed=false;}
     else if(p<1.5){Object.assign(P,{hx:.6,jaw:.8,eye:.08,sq:-.2,wing:-.5,y:Math.sin((p-1)*6.28)*.45,armL:-1.5,armR:-1.5,lean:.2});if(!sneezed){sneezed=true;msg.textContent='CHOO!';sparks(35,170);}}
     else Object.assign(P,{hz:.2,brow:-.14,eye:.65,wing:-.2});
   }
+  else if(mode==='dance'){const c=Math.sin(s*8);Object.assign(P,{yaw:Math.sin(s*4)*.6,roll:c*.17,y:Math.abs(c)*.2,hz:-c*.3,armL:-1.4-c,armR:-1.4+c,legL:Math.max(0,c)*-.8,legR:Math.max(0,-c)*-.8,wing:c*.5,tw:.35,ts:8,eye:.25,jaw:.3});}
+  else if(mode==='scratch'){const c=Math.sin(s*28);Object.assign(P,{hz:.45+c*.05,hx:.1,armR:-2.5+c*.25,roll:-.08,eye:.15,legL:c*.12,yaw:-.35});}
+  else if(mode==='stretch'){const on=p<1.9;Object.assign(P,on?{sq:.2,hx:-.5,jaw:.7,eye:.08,wing:.9,armL:-2.7,armR:-2.7,y:.05}:{sq:-.1,hz:Math.sin(s*20)*.2});}
+  else if(mode==='flip'){const q=Math.min(1,Math.max(0,(p-.25)/.75));Object.assign(P,q>0&&q<1?{y:Math.sin(q*3.14)*1.1,wing:Math.sin(s*30)*.7,legL:-.9,legR:-.9}:{sq:-.18,wing:-.3});spin=-q*6.283;}
+  else if(mode==='bug'){const x=Math.sin(p*2.1),h=Math.sin(p*4.3);Object.assign(P,{yaw:x*.5,hy:x*.7,hx:-.2+h*.25,brow:.15,armR:h>.7?-2.3:0,y:h>.7?.35:0,jaw:h>.7?.5:.05});gx=x*.08;gy=-h*.05;glanceAt=t+500;place(bug,.5+x*.5,.28+h*.14);}
+  else if(mode==='coin'){const hug=p>1.4;Object.assign(P,hug?{armL:-1.2,armR:-1.2,hx:.35,hz:Math.sin(s*3)*.3,eye:.3,tw:.35,ts:7,sq:-.05}:{hx:.5,brow:.18,jaw:.3,lean:.12});place(coin,.46,hug?.64:Math.min(.86,.2+p*p*.9));}
+  else if(mode==='sulk'){Object.assign(P,{yaw:p<2.2?2.9:1.6,hy:p<2.2?0:-1.2,hx:p<2.2?-.2:0,wing:-.4,brow:-.15,tw:.05,sq:-.05,eye:.6});}
+  else if(mode==='eat'){const c=Math.abs(Math.sin(s*13));
+    if(p<.8){Object.assign(P,{jaw:.75,hx:-.25,brow:.18,armL:-.8,armR:-.8});place(snack,.43,-.15+p*.65);}
+    else{snack.style.display='none';if(meal==='🌶️'&&p>2){Object.assign(P,{jaw:.85,hx:-.15,eye:1.2,brow:.2,wing:.8+Math.sin(s*30)*.2,y:.2});sparks(3,160);msg.textContent='HOT HOT HOT!';}else Object.assign(P,{jaw:c*.4,hx:.12,eye:.2,tw:.3,ts:8});}}
+  if(mode!=='eat')snack.style.display='none';
+  if(mode!=='bug')bug.style.display='none';if(mode!=='coin')coin.style.display='none';if(mode!=='flip')spin=0;
   const k=1-Math.exp(-dt/(mode==='sneeze'?55:90));
   for(const n in P){if(goal[n]===undefined)goal[n]=P[n];
     if(n==='yaw'){if(mode==='chase')goal[n]=P[n];else{let d=P[n]-goal[n];d=Math.atan2(Math.sin(d),Math.cos(d));goal[n]+=d*k;}}else goal[n]+=(P[n]-goal[n])*k;}
   const g=goal,br=Math.sin(s*2.4)*.025;
-  dragon.rotation.y=g.yaw;root.position.y=g.y;root.rotation.set(g.lean,0,g.roll);
+  dragon.rotation.y=g.yaw;root.position.y=g.y;root.rotation.set(g.lean,0,g.roll);flipper.rotation.x=spin;
   body.scale.set(1-g.sq*.6-br*.5,1+g.sq+br,1-g.sq*.6);
   neck.rotation.set(g.hx*.4,g.hy*.4,g.hz*.4);head.rotation.set(g.hx*.6,g.hy*.6,g.hz*.6);jaw.rotation.x=g.jaw;
   wings.forEach((w,i)=>{const q=i?1:-1;w.rotation.set(0,q*(.35-g.wing),q*g.wing*.5);});
@@ -159,10 +217,11 @@ function frame(t){
   const sh=Math.max(.4,1-g.y*.35);shadow.scale.set(sh,sh*.8,1);
   R.render(scene,C);requestAnimationFrame(frame);
 }
+tick();setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});if(life.fate){msg.textContent=FATES[life.fate];if(life.fate==='sleep')setMode('nap',1e12);}
 requestAnimationFrame(frame);
-pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2,b:innerHeight-r.bottom};moved=false;if(mode!=='sneeze')setMode('idle',3000);};
+pet.onpointerdown=e=>{pet.setPointerCapture(e.pointerId);const r=pet.getBoundingClientRect();from={x:e.clientX,y:e.clientY,l:r.left+r.width/2,b:innerHeight-r.bottom};moved=false;if(!['sneeze','eat'].includes(mode)&&!life.fate)setMode('idle',3000);};
 pet.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;if(Math.hypot(dx,dy)>8)moved=true;if(moved){pet.style.left=from.l+dx+'px';pet.style.bottom=from.b-dy+'px';}};
 pet.onpointerup=()=>{if(from&&!moved)poke();from=null;};
 pet.onpointercancel=()=>from=null;
-window.ember={setMode,poke};
+window.ember={setMode,poke,next,feed,get life(){return life},get mode(){return mode}};
 </script></body></html>
